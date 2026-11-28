@@ -34,6 +34,7 @@ type
   published
     // What Capture photographs: every monitor together, one monitor, a window
     // found by title, the Region rectangle, or a rectangle the user drags out.
+    // A dragged rectangle is stored in the Region properties afterwards.
     // On Wayland the desktop may ask the user's permission, and hcsWindow is
     // unavailable. On macOS other programs' windows are in the picture only
     // once the user allows yours under Privacy & Security > Screen Recording.
@@ -324,6 +325,11 @@ begin
           Result := Selector.ShowModal = mrOk;
           if not Result then Exit;
           Area := Selector.SelectedArea;
+          // kept in Region*, so hcsRegion photographs the same place again
+          AreaLeft := Screen.DesktopLeft + Area.Left;
+          AreaTop := Screen.DesktopTop + Area.Top;
+          AreaWidth := Area.Right - Area.Left;
+          AreaHeight := Area.Bottom - Area.Top;
           Bitmap.PixelFormat := pf24bit;
           Bitmap.SetSize(Area.Right - Area.Left, Area.Bottom - Area.Top);
           Bitmap.Canvas.CopyRect(Rect(0, 0, Bitmap.Width, Bitmap.Height), Background.Canvas, Area);

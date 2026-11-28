@@ -148,7 +148,7 @@ Choose `Source` in the Object Inspector, then call `Capture`. It returns
 | `hcsMonitor` | `MonitorIndex = -1` selects the primary monitor; otherwise use a zero-based `Screen.Monitors` index. |
 | `hcsWindow` | `WindowTitle` finds a window using the existing window manager. Blank means the active window. |
 | `hcsRegion` | `RegionLeft`, `RegionTop`, `RegionWidth`, and `RegionHeight` define a rectangle in screen coordinates. |
-| `hcsSelection` | Shows a frozen desktop image for the user to drag a rectangle. Escape or right-click cancels. |
+| `hcsSelection` | Shows a frozen desktop image for the user to drag a rectangle. Escape or right-click cancels. The dragged rectangle is left in the `Region` properties, so `hcsRegion` captures the same place again. |
 
 Negative coordinates work for monitors to the left or above the primary;
 rectangles are clipped to the desktop. A missing window or invalid monitor
