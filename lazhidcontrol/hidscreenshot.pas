@@ -64,30 +64,76 @@ type
 
 implementation
 
-uses Forms, Controls, LCLIntf, LCLType, GraphType, Math, WindowManager
+uses Forms, Controls, ExtCtrls, LCLIntf, LCLType, GraphType, Math, WindowManager
   {$ifdef linux}, LinuxScreenshot{$endif}
   {$ifdef darwin}, CocoaCapture{$endif};
 
 type
   TRegionSelector = class(TForm)
   private
-    Background: TBitmap;
+    Background, Dimmed: TBitmap;
     StartPoint, EndPoint: TPoint;
     Selecting: boolean;
+    Follow: TTimer;
+    function Painted: TRect;
     procedure DrawSelection(Sender: TObject);
     procedure BeginSelection(Sender: TObject; Button: TMouseButton; Shift: TShiftState; X, Y: integer);
     procedure MoveSelection(Sender: TObject; Shift: TShiftState; X, Y: integer);
     procedure EndSelection(Sender: TObject; Button: TMouseButton; Shift: TShiftState; X, Y: integer);
     procedure CancelSelection(Sender: TObject; var Key: word; Shift: TShiftState);
+    procedure FollowPointer(Sender: TObject);
   public
     constructor CreateSelector(Picture: TBitmap; const Bounds: TRect);
+    destructor Destroy; override;
     function SelectedArea: TRect;
   end;
+
+const
+  // room around the selection for its border and the size written beside it
+  SelectionMargin = 4;
+  SizeLabelRoom = 160;
+
+{ Halves every color, so the part not selected reads as set aside. }
+procedure Darken(Picture: TBitmap);
+var
+  Y, X: integer;
+  Row: pbyte;
+  Keep: longword;
+begin
+  Picture.BeginUpdate;
+  try
+    with Picture.RawImage, Description do
+    begin
+      if (Data = nil) or ((BitsPerPixel <> 24) and (BitsPerPixel <> 32)) then Exit;
+      // an alpha channel stays whole, or the picture would turn see-through
+      Keep := 0;
+      if (BitsPerPixel = 32) and (AlphaPrec = 8) then
+        if ByteOrder = riboLSBFirst then Keep := longword($FF) shl AlphaShift
+        else
+          Keep := longword($FF) shl (24 - AlphaShift);
+      for Y := 0 to integer(Height) - 1 do
+      begin
+        Row := Data + PtrUInt(Y) * BytesPerLine;
+        if BitsPerPixel = 32 then
+          for X := 0 to integer(Width) - 1 do
+            plongword(Row + X * 4)^ := ((plongword(Row + X * 4)^ shr 1) and $7F7F7F7F) or (plongword(Row + X * 4)^ and Keep)
+        else
+          for X := 0 to integer(Width) * 3 - 1 do
+            Row[X] := Row[X] shr 1;
+      end;
+    end;
+  finally
+    Picture.EndUpdate;
+  end;
+end;
 
 constructor TRegionSelector.CreateSelector(Picture: TBitmap; const Bounds: TRect);
 begin
   inherited CreateNew(nil);
   Background := Picture;
+  Dimmed := TBitmap.Create;
+  Dimmed.Assign(Picture);
+  Darken(Dimmed);
   BorderStyle := bsNone;
   Position := poDesigned;
   DefaultMonitor := dmDesktop;
@@ -102,6 +148,18 @@ begin
   OnMouseMove := @MoveSelection;
   OnMouseUp := @EndSelection;
   OnKeyDown := @CancelSelection;
+  // GTK3 drops the mouse moves of a borderless window at the screen's corner,
+  // where a place in the window and on the screen are the same numbers
+  Follow := TTimer.Create(Self);
+  Follow.Enabled := False;
+  Follow.Interval := 15;
+  Follow.OnTimer := @FollowPointer;
+end;
+
+destructor TRegionSelector.Destroy;
+begin
+  Dimmed.Free;
+  inherited Destroy;
 end;
 
 function TRegionSelector.SelectedArea: TRect;
@@ -109,15 +167,51 @@ begin
   Result := Rect(Min(StartPoint.X, EndPoint.X), Min(StartPoint.Y, EndPoint.Y), Max(StartPoint.X, EndPoint.X), Max(StartPoint.Y, EndPoint.Y));
 end;
 
-procedure TRegionSelector.DrawSelection(Sender: TObject);
+{ What the selection covers on the window, with its border and size label.
+  Only this much is repainted while dragging; a desktop of several large
+  monitors is too much to redraw on every mouse move. }
+function TRegionSelector.Painted: TRect;
 begin
-  Canvas.Draw(0, 0, Background);
-  Canvas.Brush.Style := bsClear;
+  Result := SelectedArea;
+  Result.Inflate(SelectionMargin, SelectionMargin);
+  Result.Top := Result.Top - Canvas.TextHeight('0') - SelectionMargin;
+  Result.Right := Max(Result.Right, Result.Left + SizeLabelRoom);
+end;
+
+procedure TRegionSelector.DrawSelection(Sender: TObject);
+var
+  Area, Place: TRect;
+  Help, Size: string;
+  I: integer;
+begin
+  Canvas.Draw(0, 0, Dimmed);
   Canvas.Font.Color := clWhite;
-  Canvas.TextOut(16, 16, 'Drag to select. Esc or right-click cancels.');
+  if not Selecting then
+  begin
+    // said on every monitor, where the eye is
+    Help := 'Drag to select. Esc or right-click cancels.';
+    Canvas.Brush.Color := clBlack;
+    for I := 0 to Screen.MonitorCount - 1 do
+    begin
+      Place := Screen.Monitors[I].BoundsRect;
+      Place.Offset(-Left, -Top);
+      Canvas.TextOut((Place.Left + Place.Right - Canvas.TextWidth(Help)) div 2, Place.Top + Place.Height div 8, Help);
+    end;
+    Exit;
+  end;
+  Area := SelectedArea;
+  Canvas.CopyRect(Area, Background.Canvas, Area);
+  Canvas.Brush.Style := bsClear;
   Canvas.Pen.Color := clRed;
   Canvas.Pen.Width := 2;
-  if Selecting then Canvas.Rectangle(SelectedArea);
+  Canvas.Rectangle(Area);
+  Size := Format('%d x %d', [Area.Width, Area.Height]);
+  Canvas.Brush.Style := bsSolid;
+  Canvas.Brush.Color := clBlack;
+  // above the selection, or inside it at the top of the screen
+  if Area.Top - Canvas.TextHeight(Size) - SelectionMargin >= 0 then Canvas.TextOut(Area.Left, Area.Top - Canvas.TextHeight(Size) - SelectionMargin, Size)
+  else
+    Canvas.TextOut(Area.Left + SelectionMargin, Area.Top + SelectionMargin, Size);
 end;
 
 procedure TRegionSelector.BeginSelection(Sender: TObject; Button: TMouseButton; Shift: TShiftState; X, Y: integer);
@@ -131,14 +225,22 @@ begin
   StartPoint := Point(X, Y);
   EndPoint := StartPoint;
   Selecting := True;
+  Follow.Enabled := True;
+  // the hint goes away
+  Invalidate;
   MouseCapture := True;
 end;
 
 procedure TRegionSelector.MoveSelection(Sender: TObject; Shift: TShiftState; X, Y: integer);
+var
+  Before, After: TRect;
 begin
   if not Selecting then Exit;
+  Before := Painted;
   EndPoint := Point(EnsureRange(X, 0, ClientWidth), EnsureRange(Y, 0, ClientHeight));
-  Invalidate;
+  After := Painted;
+  InvalidateRect(Handle, @Before, False);
+  InvalidateRect(Handle, @After, False);
 end;
 
 procedure TRegionSelector.EndSelection(Sender: TObject; Button: TMouseButton; Shift: TShiftState; X, Y: integer);
@@ -147,11 +249,20 @@ var
 begin
   if not Selecting or (Button <> mbLeft) then Exit;
   MoveSelection(Sender, Shift, X, Y);
+  Follow.Enabled := False;
   MouseCapture := False;
   Area := SelectedArea;
   Selecting := False;
   Invalidate;
   if (Area.Right > Area.Left) and (Area.Bottom > Area.Top) then ModalResult := mrOk;
+end;
+
+procedure TRegionSelector.FollowPointer(Sender: TObject);
+var
+  Place: TPoint;
+begin
+  Place := ScreenToClient(Mouse.CursorPos);
+  if Place <> EndPoint then MoveSelection(Sender, [], Place.X, Place.Y);
 end;
 
 procedure TRegionSelector.CancelSelection(Sender: TObject; var Key: word; Shift: TShiftState);
@@ -228,6 +339,9 @@ begin
       Destination.Canvas.CopyRect(Rect(0, 0, Destination.Width, Destination.Height), Whole.Canvas, Part);
       Exit(True);
     end;
+    Part := Area;
+    Part.Offset(-Screen.DesktopLeft, -Screen.DesktopTop);
+    if XScreenArea(Part, Destination) then Exit(True);
     {$endif}
     DC := GetDC(0);
     if DC = 0 then Exit;

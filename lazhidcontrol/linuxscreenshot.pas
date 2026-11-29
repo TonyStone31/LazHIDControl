@@ -9,13 +9,54 @@ unit LinuxScreenshot;
 
 interface
 
-uses Graphics;
+uses Classes, Graphics;
 
 function PortalScreenshot(Destination: TBitmap; out Message: string): boolean;
 
+{ Reads one rectangle of an X11 screen straight from the server. The GTK3
+  widgetset fetches the whole desktop for any rectangle, far too slow to
+  repeat many times a second on large monitors. False when the rectangle is
+  not all on the screen or the pixels are not plain 32-bit ones; the caller
+  then takes the widgetset's road. }
+function XScreenArea(const Area: TRect; Destination: TBitmap): boolean;
+
 implementation
 
-uses SysUtils, URIParser, dbus, LinuxPortal;
+uses SysUtils, URIParser, dbus, LinuxPortal, GraphType, x, xlib, xutil;
+
+var
+  // one connection, kept; opening one per picture would cost more than the picture
+  GrabDisplay: PDisplay;
+
+function XScreenArea(const Area: TRect; Destination: TBitmap): boolean;
+var
+  Root: TWindow;
+  Image: PXImage;
+  Raw: TRawImage;
+  Y: integer;
+begin
+  Result := False;
+  if GrabDisplay = nil then GrabDisplay := XOpenDisplay(nil);
+  if GrabDisplay = nil then Exit;
+  Root := XDefaultRootWindow(GrabDisplay);
+  // the server answers a rectangle that leaves the screen with an error
+  if (Area.Left < 0) or (Area.Top < 0) or (Area.Right <= Area.Left) or (Area.Bottom <= Area.Top) or (Area.Right > XDisplayWidth(GrabDisplay, XDefaultScreen(GrabDisplay))) or
+    (Area.Bottom > XDisplayHeight(GrabDisplay, XDefaultScreen(GrabDisplay))) then Exit;
+  Image := XGetImage(GrabDisplay, Root, Area.Left, Area.Top, Area.Width, Area.Height, AllPlanes, ZPixmap);
+  if Image = nil then Exit;
+  try
+    if (Image^.bits_per_pixel <> 32) or (Image^.byte_order <> LSBFirst) or (Image^.red_mask <> $FF0000) then Exit;
+    Raw.Init;
+    Raw.Description.Init_BPP32_B8G8R8_BIO_TTB(Area.Width, Area.Height);
+    Raw.CreateData(False);
+    for Y := 0 to Area.Height - 1 do
+      Move((Image^.Data + Y * Image^.bytes_per_line)^, (Raw.Data + PtrUInt(Y) * Raw.Description.BytesPerLine)^, Area.Width * 4);
+    Destination.LoadFromRawImage(Raw, True);
+    Result := True;
+  finally
+    XDestroyImage(Image);
+  end;
+end;
 
 function PortalScreenshot(Destination: TBitmap; out Message: string): boolean;
 var
@@ -63,4 +104,6 @@ begin
   end;
 end;
 
+finalization
+  if GrabDisplay <> nil then XCloseDisplay(GrabDisplay);
 end.
