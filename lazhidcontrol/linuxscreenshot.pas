@@ -15,18 +15,129 @@ function PortalScreenshot(Destination: TBitmap; out Message: string): boolean;
 
 { Reads one rectangle of an X11 screen straight from the server. The GTK3
   widgetset fetches the whole desktop for any rectangle, far too slow to
-  repeat many times a second on large monitors. False when the rectangle is
-  not all on the screen or the pixels are not plain 32-bit ones; the caller
-  then takes the widgetset's road. }
+  repeat many times a second on large monitors. Under a compositor the
+  windows in the rectangle are read from their own pictures, see
+  PaintWindows. False when the rectangle is not all on the screen or the
+  pixels are not plain 32-bit ones; the caller then takes the widgetset's
+  road. }
 function XScreenArea(const Area: TRect; Destination: TBitmap): boolean;
 
 implementation
 
-uses SysUtils, URIParser, dbus, LinuxPortal, GraphType, x, xlib, xutil;
+uses SysUtils, Types, ctypes, dynlibs, URIParser, dbus, LinuxPortal, GraphType, x, xlib, xutil, shape;
+
+type
+  TNameWindowPixmap = function(Display: PDisplay; Window: TWindow): TPixmap; cdecl;
 
 var
   // one connection, kept; opening one per picture would cost more than the picture
   GrabDisplay: PDisplay;
+  CompositeLibrary: TLibHandle;
+  NameWindowPixmap: TNameWindowPixmap;
+  OlderErrorHandler: TXErrorHandler;
+
+{ A window can close between being listed and being read. Xlib's own handler
+  ends the program on that; here the read just returns nothing. }
+function SkipGrabError(Display: PDisplay; Event: PXErrorEvent): cint; cdecl;
+begin
+  Result := 0;
+  if (Display <> GrabDisplay) and Assigned(OlderErrorHandler) then Result := OlderErrorHandler(Display, Event);
+end;
+
+function OpenGrabDisplay: boolean;
+var
+  First, Event, Error: cint;
+begin
+  if GrabDisplay <> nil then Exit(True);
+  GrabDisplay := XOpenDisplay(nil);
+  if GrabDisplay = nil then Exit(False);
+  Result := True;
+  OlderErrorHandler := XSetErrorHandler(@SkipGrabError);
+  if not XQueryExtension(GrabDisplay, 'Composite', @First, @Event, @Error) then Exit;
+  CompositeLibrary := LoadLibrary('libXcomposite.so.1');
+  if CompositeLibrary <> NilHandle then NameWindowPixmap := TNameWindowPixmap(GetProcedureAddress(CompositeLibrary, 'XCompositeNameWindowPixmap'));
+end;
+
+{ A compositing manager draws the screen through a chain of buffers, and on
+  some drivers a read of the root window now and then returns an older
+  buffer of the chain: for one picture a window shows what it showed before,
+  or what was behind it. Each window's own picture has no such chain. So the
+  opaque pixels of every window in the rectangle are copied over the root
+  picture, lowest window first. What the compositor adds itself (shadows,
+  rounded frame corners, its panels) stays as the root picture has it. }
+procedure PaintWindows(const Area: TRect; Pixels: pbyte; Stride: integer);
+const
+  // a frame's corners are rounded by the compositor, not in the window's picture
+  Corner = 12;
+var
+  Root, Parent: TWindow;
+  Children: PWindow;
+  Count: cuint;
+  Attributes: TXWindowAttributes;
+  Whole, Part: TRect;
+  Picture: TPixmap;
+  Image: PXImage;
+  I, X, Y, FromLeft, FromRight, First, Last: integer;
+  Source, Target: plongword;
+  Bounding, Clipping: TBool;
+  ShapeX, ShapeY, ClipX, ClipY: cint;
+  ShapeWidth, ShapeHeight, ClipWidth, ClipHeight: cuint;
+begin
+  if not Assigned(NameWindowPixmap) then Exit;
+  // without a compositing manager windows have no pictures of their own
+  if XGetSelectionOwner(GrabDisplay, XInternAtom(GrabDisplay, PChar('_NET_WM_CM_S' + IntToStr(XDefaultScreen(GrabDisplay))), False)) = None then Exit;
+  Children := nil;
+  if XQueryTree(GrabDisplay, XDefaultRootWindow(GrabDisplay), @Root, @Parent, @Children, @Count) = 0 then Exit;
+  if Children = nil then Exit;
+  try
+    for I := 0 to integer(Count) - 1 do
+    begin
+      if XGetWindowAttributes(GrabDisplay, Children[I], @Attributes) = 0 then Continue;
+      with Attributes do
+      begin
+        if (map_state <> IsViewable) or (c_class <> InputOutput) or ((depth <> 24) and (depth <> 32)) then Continue;
+        // the picture includes the window's border
+        Whole := Bounds(x, y, Width + 2 * border_width, Height + 2 * border_width);
+      end;
+      if not IntersectRect(Part, Whole, Area) then Continue;
+      // outside its shape a shaped window's picture holds nothing meant to be seen
+      Bounding := 0;
+      XShapeQueryExtents(GrabDisplay, Children[I], @Bounding, @ShapeX, @ShapeY, @ShapeWidth, @ShapeHeight, @Clipping, @ClipX, @ClipY, @ClipWidth, @ClipHeight);
+      if Bounding <> 0 then Continue;
+      Picture := NameWindowPixmap(GrabDisplay, Children[I]);
+      Image := XGetImage(GrabDisplay, Picture, Part.Left - Whole.Left, Part.Top - Whole.Top, Part.Width, Part.Height, AllPlanes, ZPixmap);
+      XFreePixmap(GrabDisplay, Picture);
+      if Image = nil then Continue;
+      try
+        if (Image^.bits_per_pixel <> 32) or (Image^.byte_order <> LSBFirst) then Continue;
+        for Y := 0 to Part.Height - 1 do
+        begin
+          Source := plongword(Image^.Data + Y * Image^.bytes_per_line);
+          Target := plongword(Pixels + PtrUInt(Part.Top - Area.Top + Y) * Stride + (Part.Left - Area.Left) * 4);
+          First := 0;
+          Last := Part.Width - 1;
+          if (Part.Top + Y < Whole.Top + Corner) or (Part.Top + Y >= Whole.Bottom - Corner) then
+          begin
+            FromLeft := Whole.Left + Corner - Part.Left;
+            FromRight := Whole.Right - Corner - Part.Left;
+            if FromLeft > First then First := FromLeft;
+            if FromRight - 1 < Last then Last := FromRight - 1;
+          end;
+          if First > Last then Continue;
+          if Attributes.depth = 24 then Move(Source[First], Target[First], (Last - First + 1) * 4)
+          else
+            // see-through pixels are already blended in the root picture
+            for X := First to Last do
+              if Source[X] shr 24 = $FF then Target[X] := Source[X];
+        end;
+      finally
+        XDestroyImage(Image);
+      end;
+    end;
+  finally
+    XFree(Children);
+  end;
+end;
 
 function XScreenArea(const Area: TRect; Destination: TBitmap): boolean;
 var
@@ -36,8 +147,7 @@ var
   Y: integer;
 begin
   Result := False;
-  if GrabDisplay = nil then GrabDisplay := XOpenDisplay(nil);
-  if GrabDisplay = nil then Exit;
+  if not OpenGrabDisplay then Exit;
   Root := XDefaultRootWindow(GrabDisplay);
   // the server answers a rectangle that leaves the screen with an error
   if (Area.Left < 0) or (Area.Top < 0) or (Area.Right <= Area.Left) or (Area.Bottom <= Area.Top) or (Area.Right > XDisplayWidth(GrabDisplay, XDefaultScreen(GrabDisplay))) or
@@ -51,6 +161,7 @@ begin
     Raw.CreateData(False);
     for Y := 0 to Area.Height - 1 do
       Move((Image^.Data + Y * Image^.bytes_per_line)^, (Raw.Data + PtrUInt(Y) * Raw.Description.BytesPerLine)^, Area.Width * 4);
+    PaintWindows(Area, Raw.Data, Raw.Description.BytesPerLine);
     Destination.LoadFromRawImage(Raw, True);
     Result := True;
   finally
@@ -106,4 +217,5 @@ end;
 
 finalization
   if GrabDisplay <> nil then XCloseDisplay(GrabDisplay);
+  if CompositeLibrary <> NilHandle then UnloadLibrary(CompositeLibrary);
 end.
