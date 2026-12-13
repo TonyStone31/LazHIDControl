@@ -78,3 +78,10 @@ designed size, so every click landed short. hidctl reads
 
 **The fix.** Take the PPI of the monitor the found window is on, the
 number the LCL used for that form. Found 17 Oct 2026.
+
+## Moving a window to another desktop
+
+xdotool's `set_desktop_for_window <window> <n>` is missing, so a script
+cannot send a window to another workspace; `set_desktop` only switches the
+whole desk. On X11 it is a `_NET_WM_DESKTOP` client message to the root
+window, the same kind `set_desktop` already sends.

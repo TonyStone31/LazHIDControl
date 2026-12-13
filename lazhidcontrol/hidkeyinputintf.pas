@@ -13,8 +13,12 @@ uses
   Classes, SysUtils, LCLType;
 
 type
+  // Go is False to stop.
+  TTypingEvent = procedure(Sender: TObject; var Go: boolean) of object;
+
   TKeyInput = class
   private
+    FOnBeforeChar: TTypingEvent;
     FTyping: boolean;
     FCapsAtStart: boolean;
     procedure ReleaseHeldKeys;
@@ -31,6 +35,9 @@ type
     // Whether Caps Lock was on when the running PressString began.
     property CapsLockAtStart: boolean read FCapsAtStart;
   public
+    // Asked by PressString before each character. The text ends there when
+    // Go is set to False, for example because another window came up.
+    property OnBeforeChar: TTypingEvent read FOnBeforeChar write FOnBeforeChar;
     procedure Down(Key: word);
     procedure Up(Key: word);
     procedure Press(Key: word);
@@ -133,6 +140,7 @@ var
   P, Stop: PChar;
   Len: integer;
   Code: cardinal;
+  Go: boolean;
 begin
   if StringValue = '' then Exit;
   ReleaseHeldKeys;
@@ -144,6 +152,9 @@ begin
     while P < Stop do
     begin
       if (Interval > 0) and (P > PChar(StringValue)) then Pause(Interval);
+      Go := True;
+      if Assigned(FOnBeforeChar) then FOnBeforeChar(Self, Go);
+      if not Go then Break;
       case P^ of
         #13:
         begin
