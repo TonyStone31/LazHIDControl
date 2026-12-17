@@ -129,6 +129,30 @@ begin
   CFRelease(Key);
 end;
 
+{ What the window list tells of one window, without asking Accessibility. }
+function ListInfo(AHandle: TWindowHandle; out AInfo: TWindowInfo): boolean;
+var
+  List: CFArrayRef;
+  Item: CFDictionaryRef;
+begin
+  AInfo := Default(TWindowInfo);
+  Item := Entry(AHandle, List);
+  Result := Item <> nil;
+  if Result then
+  begin
+    AInfo.Handle := AHandle;
+    AInfo.Title := Text(CFDictionaryGetValue(Item, kCGWindowName));
+    // macOS has no window classes; the application's name is the nearest thing
+    AInfo.ClassName := Text(CFDictionaryGetValue(Item, kCGWindowOwnerName));
+    AInfo.ProcessName := AInfo.ClassName;
+    AInfo.ProcessID := Number(Item, kCGWindowOwnerPID);
+    AInfo.Rect := Bounds(Item);
+    AInfo.IsVisible := CFDictionaryGetValue(Item, kCGWindowIsOnscreen) = CFTypeRef(kCFBooleanTrue);
+    AInfo.IsMinimized := not AInfo.IsVisible;
+  end;
+  if List <> nil then CFRelease(List);
+end;
+
 { TCocoaWindowManager }
 
 { Ordinary windows on the screen, frontmost first. }
@@ -165,7 +189,7 @@ var
 begin
   Result := nil;
   App := nil;
-  if not GetWindowInfo(AHandle, Info) then Exit;
+  if not ListInfo(AHandle, Info) then Exit;
   App := AXUIElementCreateApplication(Info.ProcessID);
   Windows := Attribute(App, 'AXWindows');
   if Windows = nil then Exit;
@@ -240,13 +264,57 @@ begin
   if App <> nil then CFRelease(App);
 end;
 
+{ The focused window of the program in front, which is not always the topmost:
+  a browser shows its lists at a box as windows of their own.  Without
+  Accessibility the topmost has to do. }
 function TCocoaWindowManager.GetActiveWindow: TWindowHandle;
 var
   Windows: TList;
+  System, App, Window: AXUIElementRef;
+  Value: CFTypeRef;
+  Where: CGPoint;
+  Size: CGSize;
+  Info: TWindowInfo;
+  Pid: pid_t;
+  I: integer;
 begin
   Result := 0;
   Windows := OnScreen;
-  if Windows.Count > 0 then Result := TWindowHandle(Windows[0]);
+  if AXIsProcessTrusted then
+  begin
+    System := AXUIElementCreateSystemWide;
+    App := AXUIElementRef(Attribute(System, 'AXFocusedApplication'));
+    Window := nil;
+    if App <> nil then Window := AXUIElementRef(Attribute(App, 'AXFocusedWindow'));
+    if (Window <> nil) and (AXUIElementGetPid(Window, Pid) = kAXErrorSuccess) then
+    begin
+      Where := CGPointMake(-1, -1);
+      Size := CGSizeMake(-1, -1);
+      Value := Attribute(Window, 'AXPosition');
+      if Value <> nil then
+      begin
+        AXValueGetValue(AXValueRef(Value), kAXValueCGPointType, @Where);
+        CFRelease(Value);
+      end;
+      Value := Attribute(Window, 'AXSize');
+      if Value <> nil then
+      begin
+        AXValueGetValue(AXValueRef(Value), kAXValueCGSizeType, @Size);
+        CFRelease(Value);
+      end;
+      for I := 0 to Windows.Count - 1 do
+        if ListInfo(TWindowHandle(Windows[I]), Info) and (Info.ProcessID = Pid) and (Abs(Where.x - Info.Rect.Left) < 2) and
+          (Abs(Where.y - Info.Rect.Top) < 2) and (Abs(Size.Width - Info.Rect.Width) < 2) and (Abs(Size.Height - Info.Rect.Height) < 2) then
+        begin
+          Result := TWindowHandle(Windows[I]);
+          Break;
+        end;
+    end;
+    if Window <> nil then CFRelease(Window);
+    if App <> nil then CFRelease(App);
+    CFRelease(System);
+  end;
+  if (Result = 0) and (Windows.Count > 0) then Result := TWindowHandle(Windows[0]);
   Windows.Free;
 end;
 
@@ -268,27 +336,10 @@ end;
 
 function TCocoaWindowManager.GetWindowInfo(AHandle: TWindowHandle; out AInfo: TWindowInfo): boolean;
 var
-  List: CFArrayRef;
-  Item: CFDictionaryRef;
   App, Window: AXUIElementRef;
   Title: CFTypeRef;
 begin
-  AInfo := Default(TWindowInfo);
-  Item := Entry(AHandle, List);
-  Result := Item <> nil;
-  if Result then
-  begin
-    AInfo.Handle := AHandle;
-    AInfo.Title := Text(CFDictionaryGetValue(Item, kCGWindowName));
-    // macOS has no window classes; the application's name is the nearest thing
-    AInfo.ClassName := Text(CFDictionaryGetValue(Item, kCGWindowOwnerName));
-    AInfo.ProcessName := AInfo.ClassName;
-    AInfo.ProcessID := Number(Item, kCGWindowOwnerPID);
-    AInfo.Rect := Bounds(Item);
-    AInfo.IsVisible := CFDictionaryGetValue(Item, kCGWindowIsOnscreen) = CFTypeRef(kCFBooleanTrue);
-    AInfo.IsMinimized := not AInfo.IsVisible;
-  end;
-  if List <> nil then CFRelease(List);
+  Result := ListInfo(AHandle, AInfo);
   // the window list holds titles back without Screen Recording; Accessibility may still have it
   if Result and (AInfo.Title = '') and AXIsProcessTrusted then
   begin
