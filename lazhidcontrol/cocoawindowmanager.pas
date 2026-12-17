@@ -280,7 +280,17 @@ var
 begin
   Result := 0;
   Windows := OnScreen;
-  if AXIsProcessTrusted then
+  // Asking Accessibility about our own program would wait for this very thread.
+  if NSRunningApplication.currentApplication.isActive then
+  begin
+    for I := 0 to Windows.Count - 1 do
+      if ListInfo(TWindowHandle(Windows[I]), Info) and (Info.ProcessID = GetProcessID) then
+      begin
+        Result := TWindowHandle(Windows[I]);
+        Break;
+      end;
+  end
+  else if AXIsProcessTrusted then
   begin
     System := AXUIElementCreateSystemWide;
     App := AXUIElementRef(Attribute(System, 'AXFocusedApplication'));
