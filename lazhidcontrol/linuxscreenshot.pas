@@ -74,32 +74,27 @@ begin
 end;
 
 { The parts of a window that are seen, on the screen: its shape, or all of a
-  plain window but its corners. Whole is the window with its border. }
+  plain window. Whole is the window with its border. }
 function SeenParts(Window: TWindow; const Whole: TRect; Border: integer): TRectList;
-const
-  // a frame's corners are rounded by the compositor, not in the window's picture
-  Corner = 12;
 var
   Shape: PXRectangle;
   Count, Ordering: cint;
   I: integer;
 begin
   Result := nil;
-  if Assigned(ShapeGetRectangles) then
+  if not Assigned(ShapeGetRectangles) then
   begin
-    Count := 0;
-    Shape := ShapeGetRectangles(GrabDisplay, Window, ShapeBounding, @Count, @Ordering);
-    if Shape = nil then Exit;
-    SetLength(Result, Count);
-    for I := 0 to Count - 1 do
-      Result[I] := Bounds(Whole.Left + Border + Shape[I].x, Whole.Top + Border + Shape[I].y, Shape[I].Width, Shape[I].Height);
-    XFree(Shape);
-    if (Count <> 1) or (Result[0] <> Whole) then Exit;
+    SetLength(Result, 1);
+    Result[0] := Whole;
+    Exit;
   end;
-  SetLength(Result, 3);
-  Result[0] := Rect(Whole.Left + Corner, Whole.Top, Whole.Right - Corner, Whole.Top + Corner);
-  Result[1] := Rect(Whole.Left, Whole.Top + Corner, Whole.Right, Whole.Bottom - Corner);
-  Result[2] := Rect(Whole.Left + Corner, Whole.Bottom - Corner, Whole.Right - Corner, Whole.Bottom);
+  Count := 0;
+  Shape := ShapeGetRectangles(GrabDisplay, Window, ShapeBounding, @Count, @Ordering);
+  if Shape = nil then Exit;
+  SetLength(Result, Count);
+  for I := 0 to Count - 1 do
+    Result[I] := Bounds(Whole.Left + Border + Shape[I].x, Whole.Top + Border + Shape[I].y, Shape[I].Width, Shape[I].Height);
+  XFree(Shape);
 end;
 
 { A compositing manager draws the screen through a chain of buffers, and on
@@ -107,20 +102,25 @@ end;
   buffer of the chain: for one picture a window shows what it showed before,
   or what was behind it. Each window's own picture has no such chain. So the
   opaque pixels of every window in the rectangle, inside its shape if it has
-  one, are copied over the root picture, lowest window first. What the
-  compositor adds itself (shadows, rounded frame corners, its panels) stays
-  as the root picture has it. }
-procedure PaintWindows(const Area: TRect; Pixels: pbyte; Stride: integer);
+  one, are copied over the root picture, lowest window first. Where the
+  compositor blends, at see-through pixels and the rounded corners of a
+  frame, the root picture is put back. Its shadows are lost where they fall on
+  another window: nothing tells how far they reach. }
+procedure PaintWindows(const Area: TRect; Pixels: pbyte; Stride: integer; RootImage: PXImage);
+const
+  // a frame's corners are rounded by the compositor, not in the window's picture
+  Corner = 12;
 var
   Root, Parent: TWindow;
   Children: PWindow;
   Count: cuint;
   Attributes: TXWindowAttributes;
-  Whole, Part, Seen, Spot: TRect;
+  Whole, Part, Rectangle, Spot: TRect;
   Picture: TPixmap;
   Image: PXImage;
   I, X, Y: integer;
-  Source, Target: plongword;
+  Source, Target, Shown: plongword;
+  Seen: TRectList;
 begin
   if not Assigned(NameWindowPixmap) then Exit;
   // without a compositing manager windows have no pictures of their own
@@ -145,19 +145,38 @@ begin
       if Image = nil then Continue;
       try
         if (Image^.bits_per_pixel <> 32) or (Image^.byte_order <> LSBFirst) then Continue;
-        for Seen in SeenParts(Children[I], Whole, Attributes.border_width) do
+        Seen := SeenParts(Children[I], Whole, Attributes.border_width);
+        for Rectangle in Seen do
         begin
-          if not IntersectRect(Spot, Seen, Part) then Continue;
+          if not IntersectRect(Spot, Rectangle, Part) then Continue;
           for Y := Spot.Top to Spot.Bottom - 1 do
           begin
             Source := plongword(Image^.Data + (Y - Part.Top) * Image^.bytes_per_line) + Spot.Left - Part.Left;
             Target := plongword(Pixels + PtrUInt(Y - Area.Top) * Stride) + Spot.Left - Area.Left;
             if Attributes.depth = 24 then Move(Source^, Target^, Spot.Width * 4)
             else
-              // see-through pixels are already blended in the root picture
+            begin
+              Shown := plongword(RootImage^.Data + (Y - Area.Top) * RootImage^.bytes_per_line) + Spot.Left - Area.Left;
               for X := 0 to Spot.Width - 1 do
-                if Source[X] shr 24 = $FF then Target[X] := Source[X];
+                case Source[X] shr 24 of
+                  0: ;
+                  $FF: Target[X] := Source[X];
+                  else
+                    Target[X] := Shown[X];
+                end;
+            end;
           end;
+        end;
+        if (Length(Seen) <> 1) or (Seen[0] <> Whole) then Continue;
+        for Y := Part.Top to Part.Bottom - 1 do
+        begin
+          if (Y >= Whole.Top + Corner) and (Y < Whole.Bottom - Corner) then Continue;
+          Source := plongword(Image^.Data + (Y - Part.Top) * Image^.bytes_per_line);
+          Target := plongword(Pixels + PtrUInt(Y - Area.Top) * Stride) + Part.Left - Area.Left;
+          Shown := plongword(RootImage^.Data + (Y - Area.Top) * RootImage^.bytes_per_line) + Part.Left - Area.Left;
+          for X := 0 to Part.Width - 1 do
+            if ((X < Whole.Left + Corner - Part.Left) or (X >= Whole.Right - Corner - Part.Left)) and ((Attributes.depth = 24) or (Source[X] shr 24 <> 0)) then
+              Target[X] := Shown[X];
         end;
       finally
         XDestroyImage(Image);
@@ -190,7 +209,7 @@ begin
     Raw.CreateData(False);
     for Y := 0 to Area.Height - 1 do
       Move((Image^.Data + Y * Image^.bytes_per_line)^, (Raw.Data + PtrUInt(Y) * Raw.Description.BytesPerLine)^, Area.Width * 4);
-    if not AsShown then PaintWindows(Area, Raw.Data, Raw.Description.BytesPerLine);
+    if not AsShown then PaintWindows(Area, Raw.Data, Raw.Description.BytesPerLine, Image);
     Destination.LoadFromRawImage(Raw, True);
     Result := True;
   finally
