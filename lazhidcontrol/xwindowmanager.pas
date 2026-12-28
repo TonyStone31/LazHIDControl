@@ -12,7 +12,7 @@ unit XWindowManager;
 interface
 
 uses
-  Classes, SysUtils, Types, ctypes, X, XLib, XUtil, XAtom,
+  Classes, SysUtils, Types, Graphics, ctypes, X, XLib, XUtil, XAtom,
   WindowManagerIntf;
 
 type
@@ -62,6 +62,7 @@ type
     function GetWindowPID(AHandle: TWindowHandle): longword; override;
     function GetWindowRect(AHandle: TWindowHandle): TRect; override;
     function GetVisibleRect(AHandle: TWindowHandle): TRect; override;
+    function CaptureWindow(AHandle: TWindowHandle; ABitmap: TBitmap): boolean; override;
     function EnumerateWindows: TList; override;
     function GetWindowChildren(AHandle: TWindowHandle): TList; override;
 
@@ -99,6 +100,11 @@ type
 function InitializeWindowManager: TWindowManager;
 
 implementation
+
+{$ifdef linux}
+uses
+  LinuxScreenshot;
+{$endif}
 
 const
   _NET_WM_STATE_REMOVE = 0;
@@ -358,6 +364,25 @@ begin
     Inc(Result.Bottom, Frame[3]);
   end;
   if Data <> nil then XFree(Data);
+end;
+
+{ Straight from the X server; copying one bitmap to another can crash in the
+  GTK3 widgetset of Lazarus 4. }
+function TXWindowManager.CaptureWindow(AHandle: TWindowHandle; ABitmap: TBitmap): boolean;
+  {$ifdef linux}
+var
+  Desk, Part: TRect;
+  {$endif}
+begin
+  {$ifdef linux}
+  if ABitmap = nil then Exit(False);
+  Desk := Rect(0, 0, XDisplayWidth(XDisplayHandle, ScreenNumber), XDisplayHeight(XDisplayHandle, ScreenNumber));
+  Part := Desk;
+  // of a window half off the screen, the half that is on it
+  if (AHandle <> 0) and not IntersectRect(Part, GetVisibleRect(AHandle), Desk) then Exit(False);
+  if XScreenArea(Part, ABitmap, True) then Exit(True);
+  {$endif}
+  Result := inherited CaptureWindow(AHandle, ABitmap);
 end;
 
 function TXWindowManager.GetWindowClass(AHandle: TWindowHandle): string;

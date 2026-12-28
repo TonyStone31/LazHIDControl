@@ -17,10 +17,10 @@ function PortalScreenshot(Destination: TBitmap; out Message: string): boolean;
   widgetset fetches the whole desktop for any rectangle, far too slow to
   repeat many times a second on large monitors. Under a compositor the
   windows in the rectangle are read from their own pictures, see
-  PaintWindows. False when the rectangle is not all on the screen or the
-  pixels are not plain 32-bit ones; the caller then takes the widgetset's
-  road. }
-function XScreenArea(const Area: TRect; Destination: TBitmap): boolean;
+  PaintWindows, unless AsShown asks for the screen just as it is. False when
+  the rectangle is not all on the screen or the pixels are not plain 32-bit
+  ones; the caller then takes the widgetset's road. }
+function XScreenArea(const Area: TRect; Destination: TBitmap; AsShown: boolean = False): boolean;
 
 implementation
 
@@ -168,7 +168,7 @@ begin
   end;
 end;
 
-function XScreenArea(const Area: TRect; Destination: TBitmap): boolean;
+function XScreenArea(const Area: TRect; Destination: TBitmap; AsShown: boolean): boolean;
 var
   Root: TWindow;
   Image: PXImage;
@@ -190,7 +190,7 @@ begin
     Raw.CreateData(False);
     for Y := 0 to Area.Height - 1 do
       Move((Image^.Data + Y * Image^.bytes_per_line)^, (Raw.Data + PtrUInt(Y) * Raw.Description.BytesPerLine)^, Area.Width * 4);
-    PaintWindows(Area, Raw.Data, Raw.Description.BytesPerLine);
+    if not AsShown then PaintWindows(Area, Raw.Data, Raw.Description.BytesPerLine);
     Destination.LoadFromRawImage(Raw, True);
     Result := True;
   finally
