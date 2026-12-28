@@ -24,16 +24,21 @@ function XScreenArea(const Area: TRect; Destination: TBitmap): boolean;
 
 implementation
 
-uses SysUtils, Types, ctypes, dynlibs, URIParser, dbus, LinuxPortal, GraphType, x, xlib, xutil, shape;
+uses SysUtils, Types, ctypes, dynlibs, URIParser, dbus, LinuxPortal, GraphType, x, xlib, xutil;
 
 type
   TNameWindowPixmap = function(Display: PDisplay; Window: TWindow): TPixmap; cdecl;
+  // FPC 3.2 has no unit for the SHAPE extension
+  TShapeQueryExtents = function(Display: PDisplay; Window: TWindow; BoundingShaped, XBounding, YBounding: Pcint; WidthBounding, HeightBounding: Pcuint;
+    ClipShaped, XClip, YClip: Pcint; WidthClip, HeightClip: Pcuint): cint; cdecl;
 
 var
   // one connection, kept; opening one per picture would cost more than the picture
   GrabDisplay: PDisplay;
-  CompositeLibrary: TLibHandle;
+  CompositeLibrary, ShapeLibrary: TLibHandle;
   NameWindowPixmap: TNameWindowPixmap;
+  // nil on a server without shaped windows
+  ShapeQueryExtents: TShapeQueryExtents;
   OlderErrorHandler: TXErrorHandler;
 
 { A window can close between being listed and being read. Xlib's own handler
@@ -54,6 +59,13 @@ begin
   Result := True;
   OlderErrorHandler := XSetErrorHandler(@SkipGrabError);
   if not XQueryExtension(GrabDisplay, 'Composite', @First, @Event, @Error) then Exit;
+  if XQueryExtension(GrabDisplay, 'SHAPE', @First, @Event, @Error) then
+  begin
+    ShapeLibrary := LoadLibrary('libXext.so.6');
+    if ShapeLibrary <> NilHandle then ShapeQueryExtents := TShapeQueryExtents(GetProcedureAddress(ShapeLibrary, 'XShapeQueryExtents'));
+    // shaped windows could not be told from others, so the root picture has to do
+    if not Assigned(ShapeQueryExtents) then Exit;
+  end;
   CompositeLibrary := LoadLibrary('libXcomposite.so.1');
   if CompositeLibrary <> NilHandle then NameWindowPixmap := TNameWindowPixmap(GetProcedureAddress(CompositeLibrary, 'XCompositeNameWindowPixmap'));
 end;
@@ -79,7 +91,7 @@ var
   Image: PXImage;
   I, X, Y, FromLeft, FromRight, First, Last: integer;
   Source, Target: plongword;
-  Bounding, Clipping: TBool;
+  Bounding, Clipping: cint;
   ShapeX, ShapeY, ClipX, ClipY: cint;
   ShapeWidth, ShapeHeight, ClipWidth, ClipHeight: cuint;
 begin
@@ -102,7 +114,8 @@ begin
       if not IntersectRect(Part, Whole, Area) then Continue;
       // outside its shape a shaped window's picture holds nothing meant to be seen
       Bounding := 0;
-      XShapeQueryExtents(GrabDisplay, Children[I], @Bounding, @ShapeX, @ShapeY, @ShapeWidth, @ShapeHeight, @Clipping, @ClipX, @ClipY, @ClipWidth, @ClipHeight);
+      if Assigned(ShapeQueryExtents) then ShapeQueryExtents(GrabDisplay, Children[I], @Bounding, @ShapeX, @ShapeY, @ShapeWidth, @ShapeHeight,
+          @Clipping, @ClipX, @ClipY, @ClipWidth, @ClipHeight);
       if Bounding <> 0 then Continue;
       Picture := NameWindowPixmap(GrabDisplay, Children[I]);
       Image := XGetImage(GrabDisplay, Picture, Part.Left - Whole.Left, Part.Top - Whole.Top, Part.Width, Part.Height, AllPlanes, ZPixmap);
@@ -218,4 +231,5 @@ end;
 finalization
   if GrabDisplay <> nil then XCloseDisplay(GrabDisplay);
   if CompositeLibrary <> NilHandle then UnloadLibrary(CompositeLibrary);
+  if ShapeLibrary <> NilHandle then UnloadLibrary(ShapeLibrary);
 end.
