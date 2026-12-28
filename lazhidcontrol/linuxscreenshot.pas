@@ -29,8 +29,11 @@ uses SysUtils, Types, ctypes, dynlibs, URIParser, dbus, LinuxPortal, GraphType, 
 type
   TNameWindowPixmap = function(Display: PDisplay; Window: TWindow): TPixmap; cdecl;
   // FPC 3.2 has no unit for the SHAPE extension
-  TShapeQueryExtents = function(Display: PDisplay; Window: TWindow; BoundingShaped, XBounding, YBounding: Pcint; WidthBounding, HeightBounding: Pcuint;
-    ClipShaped, XClip, YClip: Pcint; WidthClip, HeightClip: Pcuint): cint; cdecl;
+  TShapeGetRectangles = function(Display: PDisplay; Window: TWindow; Kind: cint; Count, Ordering: Pcint): PXRectangle; cdecl;
+  TRectList = array of TRect;
+
+const
+  ShapeBounding = 0;
 
 var
   // one connection, kept; opening one per picture would cost more than the picture
@@ -38,7 +41,7 @@ var
   CompositeLibrary, ShapeLibrary: TLibHandle;
   NameWindowPixmap: TNameWindowPixmap;
   // nil on a server without shaped windows
-  ShapeQueryExtents: TShapeQueryExtents;
+  ShapeGetRectangles: TShapeGetRectangles;
   OlderErrorHandler: TXErrorHandler;
 
 { A window can close between being listed and being read. Xlib's own handler
@@ -62,38 +65,62 @@ begin
   if XQueryExtension(GrabDisplay, 'SHAPE', @First, @Event, @Error) then
   begin
     ShapeLibrary := LoadLibrary('libXext.so.6');
-    if ShapeLibrary <> NilHandle then ShapeQueryExtents := TShapeQueryExtents(GetProcedureAddress(ShapeLibrary, 'XShapeQueryExtents'));
+    if ShapeLibrary <> NilHandle then ShapeGetRectangles := TShapeGetRectangles(GetProcedureAddress(ShapeLibrary, 'XShapeGetRectangles'));
     // shaped windows could not be told from others, so the root picture has to do
-    if not Assigned(ShapeQueryExtents) then Exit;
+    if not Assigned(ShapeGetRectangles) then Exit;
   end;
   CompositeLibrary := LoadLibrary('libXcomposite.so.1');
   if CompositeLibrary <> NilHandle then NameWindowPixmap := TNameWindowPixmap(GetProcedureAddress(CompositeLibrary, 'XCompositeNameWindowPixmap'));
+end;
+
+{ The parts of a window that are seen, on the screen: its shape, or all of a
+  plain window but its corners. Whole is the window with its border. }
+function SeenParts(Window: TWindow; const Whole: TRect; Border: integer): TRectList;
+const
+  // a frame's corners are rounded by the compositor, not in the window's picture
+  Corner = 12;
+var
+  Shape: PXRectangle;
+  Count, Ordering: cint;
+  I: integer;
+begin
+  Result := nil;
+  if Assigned(ShapeGetRectangles) then
+  begin
+    Count := 0;
+    Shape := ShapeGetRectangles(GrabDisplay, Window, ShapeBounding, @Count, @Ordering);
+    if Shape = nil then Exit;
+    SetLength(Result, Count);
+    for I := 0 to Count - 1 do
+      Result[I] := Bounds(Whole.Left + Border + Shape[I].x, Whole.Top + Border + Shape[I].y, Shape[I].Width, Shape[I].Height);
+    XFree(Shape);
+    if (Count <> 1) or (Result[0] <> Whole) then Exit;
+  end;
+  SetLength(Result, 3);
+  Result[0] := Rect(Whole.Left + Corner, Whole.Top, Whole.Right - Corner, Whole.Top + Corner);
+  Result[1] := Rect(Whole.Left, Whole.Top + Corner, Whole.Right, Whole.Bottom - Corner);
+  Result[2] := Rect(Whole.Left + Corner, Whole.Bottom - Corner, Whole.Right - Corner, Whole.Bottom);
 end;
 
 { A compositing manager draws the screen through a chain of buffers, and on
   some drivers a read of the root window now and then returns an older
   buffer of the chain: for one picture a window shows what it showed before,
   or what was behind it. Each window's own picture has no such chain. So the
-  opaque pixels of every window in the rectangle are copied over the root
-  picture, lowest window first. What the compositor adds itself (shadows,
-  rounded frame corners, its panels) stays as the root picture has it. }
+  opaque pixels of every window in the rectangle, inside its shape if it has
+  one, are copied over the root picture, lowest window first. What the
+  compositor adds itself (shadows, rounded frame corners, its panels) stays
+  as the root picture has it. }
 procedure PaintWindows(const Area: TRect; Pixels: pbyte; Stride: integer);
-const
-  // a frame's corners are rounded by the compositor, not in the window's picture
-  Corner = 12;
 var
   Root, Parent: TWindow;
   Children: PWindow;
   Count: cuint;
   Attributes: TXWindowAttributes;
-  Whole, Part: TRect;
+  Whole, Part, Seen, Spot: TRect;
   Picture: TPixmap;
   Image: PXImage;
-  I, X, Y, FromLeft, FromRight, First, Last: integer;
+  I, X, Y: integer;
   Source, Target: plongword;
-  Bounding, Clipping: cint;
-  ShapeX, ShapeY, ClipX, ClipY: cint;
-  ShapeWidth, ShapeHeight, ClipWidth, ClipHeight: cuint;
 begin
   if not Assigned(NameWindowPixmap) then Exit;
   // without a compositing manager windows have no pictures of their own
@@ -112,36 +139,25 @@ begin
         Whole := Bounds(x, y, Width + 2 * border_width, Height + 2 * border_width);
       end;
       if not IntersectRect(Part, Whole, Area) then Continue;
-      // outside its shape a shaped window's picture holds nothing meant to be seen
-      Bounding := 0;
-      if Assigned(ShapeQueryExtents) then ShapeQueryExtents(GrabDisplay, Children[I], @Bounding, @ShapeX, @ShapeY, @ShapeWidth, @ShapeHeight,
-          @Clipping, @ClipX, @ClipY, @ClipWidth, @ClipHeight);
-      if Bounding <> 0 then Continue;
       Picture := NameWindowPixmap(GrabDisplay, Children[I]);
       Image := XGetImage(GrabDisplay, Picture, Part.Left - Whole.Left, Part.Top - Whole.Top, Part.Width, Part.Height, AllPlanes, ZPixmap);
       XFreePixmap(GrabDisplay, Picture);
       if Image = nil then Continue;
       try
         if (Image^.bits_per_pixel <> 32) or (Image^.byte_order <> LSBFirst) then Continue;
-        for Y := 0 to Part.Height - 1 do
+        for Seen in SeenParts(Children[I], Whole, Attributes.border_width) do
         begin
-          Source := plongword(Image^.Data + Y * Image^.bytes_per_line);
-          Target := plongword(Pixels + PtrUInt(Part.Top - Area.Top + Y) * Stride + (Part.Left - Area.Left) * 4);
-          First := 0;
-          Last := Part.Width - 1;
-          if (Part.Top + Y < Whole.Top + Corner) or (Part.Top + Y >= Whole.Bottom - Corner) then
+          if not IntersectRect(Spot, Seen, Part) then Continue;
+          for Y := Spot.Top to Spot.Bottom - 1 do
           begin
-            FromLeft := Whole.Left + Corner - Part.Left;
-            FromRight := Whole.Right - Corner - Part.Left;
-            if FromLeft > First then First := FromLeft;
-            if FromRight - 1 < Last then Last := FromRight - 1;
+            Source := plongword(Image^.Data + (Y - Part.Top) * Image^.bytes_per_line) + Spot.Left - Part.Left;
+            Target := plongword(Pixels + PtrUInt(Y - Area.Top) * Stride) + Spot.Left - Area.Left;
+            if Attributes.depth = 24 then Move(Source^, Target^, Spot.Width * 4)
+            else
+              // see-through pixels are already blended in the root picture
+              for X := 0 to Spot.Width - 1 do
+                if Source[X] shr 24 = $FF then Target[X] := Source[X];
           end;
-          if First > Last then Continue;
-          if Attributes.depth = 24 then Move(Source[First], Target[First], (Last - First + 1) * 4)
-          else
-            // see-through pixels are already blended in the root picture
-            for X := First to Last do
-              if Source[X] shr 24 = $FF then Target[X] := Source[X];
         end;
       finally
         XDestroyImage(Image);
