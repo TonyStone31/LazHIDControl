@@ -22,7 +22,11 @@
   tested on KDE Plasma 6.
 - Examples: `examples/automation/AutomationDemo.lpi` and the `hidctl/hidctl.lpi`
   command-line tool; both require `LazHIDControl`.
-- Verified here: Linux x86-64, GTK2 and GTK3, Lazarus **4.99** (trunk), FPC **3.3.1**.
+- Verified here: Linux x86-64, GTK2 and GTK3, Lazarus **4.99** and **5.99** (trunk),
+  FPC **3.3.1**. GTK2 also with Lazarus **4.8** and FPC **3.2.4**, and with the
+  release candidates Lazarus 4.0 RC1 and FPC 3.2.2 RC1. GTK3 with these
+  releases builds, but a few keys and the back and forward mouse buttons do
+  not reach a GTK3 program made with them.
   Windows: win64 builds of hidctl and the demo were run on Windows 10 (22H2)
   in a virtual machine - typing, clicking, window control, capture, hotkey,
   clipboard, idle and power status all passed. macOS: built with the released

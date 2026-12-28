@@ -276,7 +276,7 @@ Where other tools are ahead, plainly:
 
 | | Linux / X11 | Windows | macOS | Linux / Wayland |
 |---|---|---|---|---|
-| Tested on | Mint, in a nested X server; GTK2 and GTK3. Qt5 on Ubuntu 26.04 with its own Lazarus 4.4 and FPC 3.2.2 | Windows 10, in a virtual machine | macOS 15 on Intel, in a virtual machine; Lazarus 4.8, FPC 3.2.4 | KDE Plasma 6 on Ubuntu 26.04, in a virtual machine; GTK3 |
+| Tested on | Mint, in a nested X server; GTK2 and GTK3 with Lazarus and FPC trunk, GTK2 with Lazarus 4.8 and FPC 3.2.4. Qt5 on Ubuntu 26.04 with its own Lazarus 4.4 and FPC 3.2.2 | Windows 10, in a virtual machine | macOS 15 on Intel, in a virtual machine; Lazarus 4.8, FPC 3.2.4 | KDE Plasma 6 on Ubuntu 26.04, in a virtual machine; GTK3 |
 | Typing, Unicode included | ✅ on US, German, French, Spanish and Russian layouts | ✅ | ✅ | ✅ on KDE; the desktop asks the user once when the text goes beyond ASCII |
 | Keys with Ctrl, Alt, Shift | ✅ | ✅ | ✅ | ✅ |
 | Mouse: move, click, scroll | ✅ | ✅ | ✅ | ✅ in screen coordinates |
