@@ -108,7 +108,7 @@ const
     '',
     '  return enter escape esc tab space backspace back delete insert',
     '  up down left right home end pgup page_up prior pgdn page_down next',
-    '  f1..f12 ctrl shift alt capslock numlock',
+    '  f1..f12 ctrl shift alt altgr capslock numlock',
     '  super cmd command win (one key: Command on a Mac, Windows on Windows)',
     '  minus equal comma period semicolon apostrophe grave backslash',
     '  bracketleft bracketright slash kp_divide (the / on the keypad)',
@@ -122,7 +122,7 @@ const
     '',
     'https://github.com/TonyStone31/LazHIDControl');
 
-  KeyNames: array[0..43] of record
+  KeyNames: array[0..44] of record
       Name: string;
       Key: word;
       end
@@ -139,6 +139,8 @@ const
     (Name: 'pgdn'; Key: VK_NEXT), (Name: 'page_down'; Key: VK_NEXT), (Name: 'next'; Key: VK_NEXT),
     (Name: 'ctrl'; Key: VK_CONTROL), (Name: 'control'; Key: VK_CONTROL),
     (Name: 'shift'; Key: VK_SHIFT), (Name: 'alt'; Key: VK_MENU),
+    { the right Alt key, which types the third character of a key on many layouts }
+    (Name: 'altgr'; Key: VK_RMENU),
     { Command on a Mac, the Windows key on Windows, Super on Linux }
     (Name: 'super'; Key: VK_LWIN), (Name: 'cmd'; Key: VK_LWIN),
     (Name: 'command'; Key: VK_LWIN), (Name: 'win'; Key: VK_LWIN),
