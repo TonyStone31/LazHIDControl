@@ -23,6 +23,7 @@
     <RequiredPackages Count="2">
       <Item1>
         <PackageName Value="LazHIDControl"/>
+        <DefaultFilename Value="../lazhidcontrol/lazhidcontrol.lpk" Prefer="True"/>
       </Item1>
       <Item2>
         <PackageName Value="LCL"/>
