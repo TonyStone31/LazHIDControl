@@ -57,7 +57,8 @@ Select the **repository root** for OPM, preserving the package subdirectory.
 OPM stores `lazhidcontrol` as the relative package path; moving the `.lpk` to the
 root is unnecessary. Keep `LICENSE` at the archive root, all package
 Pascal units, `lazhidcontrol/design/resources` palette assets, the root
-documentation (`README.md`, `MANUAL.md`), `lazhidcontrol/HOTKEY_USAGE.md`, and
+documentation (`README.md`, `MANUAL.md`, `WAYLAND.md`, `TESTED.md`,
+`COMPARISON.md`, `TODO.md`), the `images` it shows, `lazhidcontrol/HOTKEY_USAGE.md`, `tests`, and
 the complete `examples` and `hidctl` sources/forms/projects.
 The Lazarus-generated `lazhidcontrol.pas` entry point is useful source.
 

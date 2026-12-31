@@ -19,7 +19,7 @@
         </SyntaxOptions>
       </Parsing>
     </CompilerOptions>
-    <Description Value="Mouse/keyboard automation, global hotkeys, input monitoring and window management for Windows and X11, with an unfinished Wayland input backend."/>
+    <Description Value="Mouse/keyboard automation, global hotkeys, input monitoring, screenshots and window management for Linux, Windows and macOS, with partial Wayland support."/>
     <License Value="0BSD; see LICENSE"/>
     <Version Major="1" Minor="0"/>
     <Files>

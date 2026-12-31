@@ -56,7 +56,8 @@ type
     // True matches the whole title or class; False matches any part of it.
     // Case insensitive either way.
     property ExactMatch: boolean read Exact write Exact default False;
-    // True skips hidden and minimized windows when searching.
+    // True skips hidden windows when searching. Minimized ones are skipped too,
+    // except on Windows, which counts them as visible.
     property VisibleOnly: boolean read Visible write Visible default True;
     // How many milliseconds WaitForWindow keeps looking before giving up.
     // Zero makes it a single immediate search.

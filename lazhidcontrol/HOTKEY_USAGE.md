@@ -1,155 +1,60 @@
-# Global Hotkey Registration
+# Hotkeys without the component
 
-The LazHIDControl package includes cross-platform global hotkey registration support through the `HotkeyInput` unit.
+[Back to the manual](../MANUAL.md)
 
-## Platforms Supported
-
-- **Windows**: Implemented using RegisterHotKey
-- **X11 (Linux/Unix)**: XGrabKey on the package's own X connection, read on the main thread; no GTK hook
-- **Wayland**: Not implemented. The GlobalShortcuts portal refuses a program that has no installed desktop entry ("an app id is required")
-- **macOS**: Implemented using Carbon's RegisterEventHotKey (Ctrl, Alt/Option, Shift)
-
-### Wayland status
-
-`TWaylandHotkey` registers nothing and leaves `Registered` false. The
-GlobalShortcuts portal it should talk to exists on KDE Plasma, GNOME 48 and
-later, and Hyprland; that work is not done.
-
-## Basic Usage
+On a form, [THIDHotkey](../MANUAL.md#thidhotkey) is easier. This is the
+`HotkeyInput` unit underneath it.
 
 ```pascal
-uses
-  HotkeyInput, HIDMouseAndKeyInput, LCLType;
+uses HotkeyInput, HIDMouseAndKeyInput, LCLType;
 
-var
-  MyHotkey: THotkey;
+// in the form: MyHotkey: THotkey;
 
 procedure TForm1.FormCreate(Sender: TObject);
 begin
-  // Create and register a hotkey (Ctrl+Shift+F9)
-  MyHotkey := CreateHotkey(VK_F9, [ssCtrl, ssShift], @MyHotkeyHandler);
-  MyHotkey.Register;
-
-  // Check if registration was successful
-  if not MyHotkey.Registered then
-    ShowMessage('Hotkey registration failed - may not be supported on this platform');
+  MyHotkey := CreateHotkey(VK_F9, [ssCtrl, ssShift], @HotkeyPressed);
+  try
+    MyHotkey.Register;
+    if not MyHotkey.Registered then
+      ShowMessage('Hotkeys do not work on this desktop.');
+  except
+    on E: EHotkeyError do ShowMessage(E.Message);
+  end;
 end;
 
 procedure TForm1.FormDestroy(Sender: TObject);
 begin
-  // Always unregister and free hotkeys
-  if Assigned(MyHotkey) then
-  begin
-    MyHotkey.Unregister;
-    MyHotkey.Free;
-  end;
+  MyHotkey.Free;   // this also gives the hotkey back
 end;
 
-procedure TForm1.MyHotkeyHandler(Sender: TObject; Key: Word; Shift: TShiftState);
+procedure TForm1.HotkeyPressed(Sender: TObject; Key: Word; Shift: TShiftState);
 begin
-  // IMPORTANT: Wait for keys to be released before simulating input
-  // Otherwise the modifier keys (Ctrl, Shift, etc.) will interfere
-  Sleep(200);
-
-  // Replay should wait for the hotkey modifiers to be released.
-  KeyInput.PressString('Text typed by hotkey!');
+  KeyInput.PressString('Text typed by a hotkey');
 end;
 ```
 
-## Important Notes
+`Register` raises `EHotkeyError` if the system refuses the combination, and the
+message says why. On Wayland it raises nothing and `Registered` stays False.
 
-### Key Release Timing
+- **Keys:** nearly any key, F1 to F24 included. On a Mac they stop at F20.
+  `Register` raises an error for a key the system does not have.
+- **Modifiers:** `ssCtrl`, `ssShift` and `ssAlt`, in any combination.
+- **Threads:** register from the main thread. The handler runs there too, from
+  the message loop, so it may free any hotkey, its own included.
+- **Holding the keys down** does not repeat the hotkey on Windows and X11.
 
-When using hotkeys to trigger keyboard simulation, **always add a delay** at the start of your hotkey handler:
+## The keys are still down
 
-```pascal
-procedure TForm1.MyHotkeyHandler(Sender: TObject; Key: Word; Shift: TShiftState);
-begin
-  // Wait for the hotkey combination to be released
-  Sleep(200);
+When the handler runs, the user is still holding Ctrl or Shift. `PressString`
+lets go of them before it types. `KeyInput.Press` and the mouse do not, so a
+click could become a Ctrl+click. Wait for the user to let go before you use
+those.
 
-  // Now type text - modifiers won't interfere
-  KeyInput.PressString('Your text here');
-end;
-```
+## What it uses
 
-Without this delay, the Ctrl/Shift/Alt keys from your hotkey combination may still be pressed when you start simulating keystrokes, causing unexpected behavior.
-
-### Platform Detection
-
-`Register` raises `EHotkeyError` when the system refuses the combination;
-the message says why (another program holds it, the key is not on this
-keyboard, a modifier other than Ctrl, Alt or Shift). Where there is no
-backend at all, as on Wayland, it raises nothing and `Registered` stays
-false:
-
-```pascal
-try
-  MyHotkey.Register;
-except
-  on E: EHotkeyError do
-    StatusBar1.Panels[0].Text := E.Message;
-end;
-if MyHotkey.Registered then
-  StatusBar1.Panels[0].Text := 'Hotkey active';
-```
-
-`THIDHotkey` catches the exception and reports it through `OnError`.
-
-### Supported Key Codes
-
-Any key the keyboard has: letters, digits, F1 to F24, the number pad, the
-navigation keys and the punctuation keys. Register hotkeys from the main
-thread; handlers run there too, queued to the message loop.
-
-### Modifiers
-
-Supported shift states:
-- `ssCtrl` - Control key
-- `ssShift` - Shift key
-- `ssAlt` - Alt key
-- Combinations: `[ssCtrl, ssShift]`, `[ssCtrl, ssAlt]`, etc.
-
-## Common Use Cases
-
-### Text Expansion
-```pascal
-procedure TForm1.TextExpandHotkey(Sender: TObject; Key: Word; Shift: TShiftState);
-begin
-  Sleep(200);
-  KeyInput.PressString('your@email.com');
-end;
-```
-
-### Template Insertion
-```pascal
-procedure TForm1.TemplateHotkey(Sender: TObject; Key: Word; Shift: TShiftState);
-begin
-  Sleep(200);
-  KeyInput.PressString('Dear Sir/Madam,' + LineEnding + LineEnding);
-end;
-```
-
-### Automation Trigger
-```pascal
-procedure TForm1.AutomationHotkey(Sender: TObject; Key: Word; Shift: TShiftState);
-begin
-  Sleep(200);
-  // Perform complex mouse and keyboard automation
-  MouseInput.Move([], 100, 100, 500);
-  MouseInput.Click(mbLeft, []);
-  KeyInput.PressString('Automated task');
-end;
-```
-
-## Attribution
-
-The hotkey units began as an adaptation of the [Codebot Pascal Library](http://cross.codebot.org)
-by Anthony Walter. They were written new in October 2026 from a specification so
-the package could be offered under a less restrictive license.
-
-## See Also
-
-- The demo in `../examples/automation/AutomationDemo.lpi`, which registers two hotkeys
-- `HIDMouseAndKeyInput` unit for keyboard and mouse simulation
-- `HIDKeyInputIntf` and `HIDMouseInputIntf` for low-level interfaces
+| | |
+|---|---|
+| Windows | `RegisterHotKey` |
+| X11 | `XGrabKey`, on its own X connection |
+| macOS | Carbon's `RegisterEventHotKey`; no permission needed |
+| Wayland | not written yet; [WAYLAND.md](../WAYLAND.md#global-hotkeys) says what it takes |

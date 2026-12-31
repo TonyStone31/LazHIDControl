@@ -60,8 +60,8 @@ particular desktop.
 - The portal road's corner trick assumes the screens' tops line up; more
   than one screen has not been tried.
 - GNOME has the same portals as KDE and has not been tried at all.
-- Global hotkeys on Wayland: the GlobalShortcuts portal; the manual's
-  "Wayland, in detail" has what KDE needs before it will answer.
+- Global hotkeys on Wayland: the GlobalShortcuts portal; [WAYLAND.md](WAYLAND.md#global-hotkeys)
+  has what KDE needs before it will answer.
 - Qt6 builds have not been tried; Qt5 passes everything GTK2 does.
 - macOS keyboard checks: `tests/inputcheck` skips them over SSH. Run it as an
   application with the Accessibility permission.

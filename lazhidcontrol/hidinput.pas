@@ -61,7 +61,7 @@ type
     procedure Notification(AComponent: TComponent; Operation: TOperation); override;
   public
     procedure MoveTo(X, Y: integer);
-    // Screen-relative window bounds; ignores RelativeTo. Find the handle with THIDWindow.
+    // Counts from the inside corner of that window; ignores RelativeTo. Find the handle with THIDWindow.
     procedure MoveToWindow(Window: TWindowHandle; X, Y: integer);
     procedure Click(Button: TMouseButton = mbLeft);
     procedure DoubleClick(Button: TMouseButton = mbLeft);
@@ -80,9 +80,9 @@ type
     // screen coordinates. Clicks and scrolls always act wherever the pointer is.
     // Not on Wayland, which does not tell a program where its windows are.
     property RelativeTo: TControl read RelativeControl write SetRelativeControl;
-    // A THIDWindow whose found window anchors MoveTo coordinates, measured from
-    // its screen rectangle including native borders. Wins over RelativeTo;
-    // call Find on it first.
+    // A THIDWindow whose found window anchors MoveTo coordinates, counted from
+    // the inside corner of the window, below its title bar. Wins over
+    // RelativeTo; call Find on it first. Not on Wayland.
     property RelativeWindow: THIDWindow read TargetWindow write SetRelativeWindow;
   end;
 
