@@ -113,7 +113,7 @@ Windows, Super on Linux.
 
 | Pictures | |
 |---|---|
-| `shot <file.png>` | the window, with its title bar |
+| `shot <file.png>` | the window, with its title bar. It fails if no window has been found yet |
 | `shotarea x y w h <file.png>` | part of the window |
 | `shotdesk <file.png>` | the whole desktop |
 

@@ -54,6 +54,13 @@ else
   DISPLAY=$D openbox >/dev/null 2>&1 &
   WPID=$!
   sleep 1
+  # shot with no window found must fail and write no picture
+  if DISPLAY=$D "$HIDCTL" shot "$OUT/no-window.png" >"$OUT/no-window.log" 2>&1 ||
+    [ -f "$OUT/no-window.png" ] || ! grep -q "no window" "$OUT/no-window.log"; then
+    echo "FAIL: shot with no window did not stop with an error"
+    kill $WPID $XPID 2>/dev/null
+    exit 1
+  fi
   DISPLAY=$D tests/scriptcheck/scriptcheck "$RESULT" >/dev/null 2>&1 &
   (cd "$OUT" && DISPLAY=$D "$HIDCTL" ../../../scriptcheck/check.hid) >"$OUT/hidctl.log" 2>&1
   STATUS=$?

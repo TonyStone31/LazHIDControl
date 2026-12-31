@@ -297,6 +297,13 @@ var
     Bmp: TBitmap;
     Png: TPortableNetworkGraphic;
   begin
+    { without a window the capture would be the whole desktop }
+    if Win = 0 then
+    begin
+      WriteLn('shot: no window: use find, search or --window first, or shotdesk for the whole desktop');
+      Failed := True;
+      Exit;
+    end;
     Refresh;
     Bmp := TBitmap.Create;
     Png := TPortableNetworkGraphic.Create;
@@ -532,8 +539,8 @@ var
       // the window commands, which a Wayland session has no backend for
       if (WindowMgr = nil) and (Pos(' ' + Cmd + ' ',
         ' find waitfor title activate geometry at shot search getactivewindow getwindowfocus getwindowname getwindowpid getwindowgeometry ' +
-        'windowactivate windowfocus windowraise windowmove windowsize windowminimize windowclose windowmap windowunmap minimize restore get_num_desktops get_desktop set_desktop ') >
-        0) then
+        'windowactivate windowfocus windowraise windowmove windowsize windowminimize windowclose windowmap windowunmap minimize restore get_num_desktops get_desktop set_desktop ')
+        > 0) then
       begin
         WriteLn(Cmd, ': there is no window control on this desktop');
         Failed := True;
