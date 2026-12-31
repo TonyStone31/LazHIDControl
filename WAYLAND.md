@@ -8,14 +8,13 @@ Plasma 6. GNOME has the same portals but has not been tried.
 
 | | |
 |---|---|
-| Typing, keys, clicks, scrolling | ✅ the desktop asks once |
-| Watching keys | ✅ needs the administrator password once |
+| Typing, keys, scrolling, clicks (back and forward buttons too) | ✅ the desktop asks once |
+| Recording keys | ✅ needs the administrator password once |
 | Screenshots | ✅ the desktop may ask the first time |
 | Clipboard, idle time, power | ✅ nothing to ask |
 | Mouse positions relative to a window or control | ❌ use screen coordinates |
 | Finding or controlling windows | ❌ |
-| Watching clicks | ❌ |
-| Back and forward mouse buttons | ❌ the code sends a left click instead |
+| Recording clicks | ❌ |
 | Global hotkeys | ❌ not written yet |
 
 ## What the user sees
@@ -25,7 +24,7 @@ input devices. There is no password. If the user lets the desktop remember the
 answer, it does not ask again. Set `THIDKeyboard.PermissionNote` to explain why
 you need it; it is shown just before the desktop's question.
 
-**If your program also watches the keyboard,** no desktop portal offers that.
+**If your program also records keys,** no desktop portal offers that.
 Put a `THIDPermission` on the form, set both `hnInput` and `hnWatching` in
 `Needs`, and call `Ask`. It explains what is being allowed, then the system
 asks for the administrator password and two small udev rules are installed.
@@ -52,7 +51,7 @@ KERNEL=="uinput", SUBSYSTEM=="misc", TAG+="uaccess", OPTIONS+="static_node=uinpu
 SUBSYSTEM=="input", KERNEL=="event*", TAG+="uaccess"
 ```
 
-The first is for typing and the mouse, the second for watching the keyboard.
+The first is for typing and the mouse, the second for recording keys.
 Then run `sudo udevadm control --reload && sudo udevadm trigger`.
 
 **Tell the user what this means.** The access goes to whoever is sitting at the
@@ -95,13 +94,13 @@ Wayland program is not told where windows are, its own included.
 These come from `org.freedesktop.portal.Screenshot`. It returns the whole
 desktop, and `THIDScreenshot` cuts out the monitor, region or selection.
 
-### Watching input
+### Recording input
 
 `THIDInputMonitor` reads `/dev/input/event*`. You get every key with its
 modifiers, from any keyboard, including one plugged in later. Letters are
 reported as on a US keyboard, because the kernel does not know the layout.
 
-Clicks are not watched, because nothing can say where the pointer was.
+Clicks are not recorded, because nothing can say where the pointer was.
 `OnError` reports that. [TODO.md](TODO.md) has a plan for fixing it.
 
 ### Clipboard and idle time

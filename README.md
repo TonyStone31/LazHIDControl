@@ -42,7 +42,7 @@ their `-dev` packages to compile.
 | <img src="lazhidcontrol/design/resources/THIDHotkey_200.png" width="32" height="32" alt=""> | `THIDHotkey` | Runs your code on a key combination, from any program |
 | <img src="lazhidcontrol/design/resources/THIDWindow_200.png" width="32" height="32" alt=""> | `THIDWindow` | Finds, activates, moves and resizes windows |
 | <img src="lazhidcontrol/design/resources/THIDScreenshot_200.png" width="32" height="32" alt=""> | `THIDScreenshot` | Captures the desktop, a monitor, a window or an area |
-| <img src="lazhidcontrol/design/resources/THIDInputMonitor_200.png" width="32" height="32" alt=""> | `THIDInputMonitor` | Reports key presses and mouse clicks in any program |
+| <img src="lazhidcontrol/design/resources/THIDInputMonitor_200.png" width="32" height="32" alt=""> | `THIDInputMonitor` | Records keys and clicks, so a task can be played back |
 | <img src="lazhidcontrol/design/resources/THIDClipboardMonitor_200.png" width="32" height="32" alt=""> | `THIDClipboardMonitor` | Tells you when the clipboard changes |
 | <img src="lazhidcontrol/design/resources/THIDSystemIdle_200.png" width="32" height="32" alt=""> | `THIDSystemIdle` | Tells you when the mouse and keyboard go idle, and when they are used again |
 | <img src="lazhidcontrol/design/resources/THIDPowerMonitor_200.png" width="32" height="32" alt=""> | `THIDPowerMonitor` | Reports sleep, wake, battery and charging |
@@ -60,8 +60,8 @@ their `-dev` packages to compile.
 | Global hotkeys | ✅ | ✅ | ✅ | ❌ not written yet |
 | Control other programs' windows | ✅ | ✅ | ✅ | ❌ |
 | Screenshots | ✅ | ✅ | ✅ | ✅ but not of one window |
-| Watch keys in any program | ✅ | ✅ | ✅ | ✅ |
-| Watch clicks in any program | ✅ | ✅ | ✅ | ❌ |
+| Record keys for playback | ✅ | ✅ | ✅ | ✅ |
+| Record clicks for playback | ✅ | ✅ | ✅ | ❌ |
 | Clipboard changes | ✅ | ✅ | ✅ | ✅ |
 | Idle time | ✅ | ✅ | ✅ | ✅ |
 | Power and battery status | ✅ | ✅ | ✅ | ✅ |

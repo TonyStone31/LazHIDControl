@@ -23,7 +23,7 @@ and wake events.
 | Typing, Unicode included | ✅ US, German, French, Spanish and Russian layouts | ✅ | ✅ | ✅ |
 | Keys with Ctrl, Alt, Shift | ✅ | ✅ | ✅ | ✅ |
 | Move, click, scroll | ✅ | ✅ | ✅ | ✅ screen coordinates only |
-| Back and forward mouse buttons | ✅ GTK2 and Qt5; not GTK3, see below | ✅ | did not get through the virtual machine | not tried; the code sends a left click instead |
+| Back and forward mouse buttons | ✅ GTK2 and Qt5; not GTK3, see below | ✅ | did not get through the virtual machine | ✅ checked with a Qt5 program |
 | Global hotkeys | ✅ | ✅ | ✅ | ❌ not written |
 | Find, activate, move, size and minimize windows | ✅ | ✅ | ✅ | ❌ not possible |
 | Screenshots | ✅ | ✅ | ✅ | ✅ through the desktop's portal |
@@ -31,8 +31,8 @@ and wake events.
 | Idle time | ✅ | ✅ | ✅ | ✅ |
 | Power status | ✅ | ✅ | ✅ | ✅ |
 | Sleep and wake events | ✅ | not tried | not tried | not tried |
-| Watching keys | ✅ | ✅ | ✅ | ✅ with the udev rule |
-| Watching clicks | ✅ | ✅ | ✅ | ❌ not possible yet |
+| Recording keys | ✅ | ✅ | ✅ | ✅ with the udev rule |
+| Recording clicks | ✅ | ✅ | ✅ | ❌ not possible yet |
 | hidctl | ✅ | ✅ | ✅ | ✅ except the window commands |
 | One hidctl script, same result everywhere | ✅ GTK2 and GTK3; Qt5 all but the double-click | ✅ | ✅ | ❌ needs window positions |
 

@@ -7,7 +7,7 @@ something wrong, [open an issue](https://github.com/TonyStone31/LazHIDControl/is
 
 | | Runs on | Wayland | Other programs' windows | Global hotkeys | Screenshots | Types any Unicode text | The user installs |
 |---|---|---|---|---|---|---|---|
-| **LazHIDControl / hidctl** | Linux, Windows, macOS | typing, mouse, screenshots, watching keys (tested on KDE) | X11, Windows, macOS | X11, Windows, macOS (components, not hidctl) | yes | yes, on any layout; [Wayland has limits](WAYLAND.md#keyboard-and-mouse) | nothing: one binary, or built into your program |
+| **LazHIDControl / hidctl** | Linux, Windows, macOS | typing, mouse, screenshots, recording keys (tested on KDE) | X11, Windows, macOS | X11, Windows, macOS (components, not hidctl) | yes | yes, on any layout; [Wayland has limits](WAYLAND.md#keyboard-and-mouse) | nothing: one binary, or built into your program |
 | xdotool | Linux and BSD, X11 | no | yes | no | no | yes | the xdotool package |
 | ydotool | Linux | typing, mouse | no | no | no | no, US layout key codes | a daemon with access to `/dev/uinput` |
 | AutoHotkey | Windows | - | yes | yes | finds pixels and pictures; no saving | yes | AutoHotkey, or a compiled script |

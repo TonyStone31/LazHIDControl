@@ -77,9 +77,8 @@ To drag, call `ButtonDown`, `MoveTo`, then `ButtonUp`.
 With neither `RelativeTo` nor `RelativeWindow` set, coordinates are screen
 coordinates. On Wayland those are the only kind that work.
 
-`mbExtra1` and `mbExtra2` are the back and forward buttons. On Wayland
-they send a left click instead, so do not use them there. Lazarus programs built
-for GTK3 do not receive them.
+`mbExtra1` and `mbExtra2` are the back and forward buttons. Lazarus
+programs built for GTK3 do not receive them.
 
 ## THIDWindow
 
@@ -169,8 +168,9 @@ Hotkeys do not work on Wayland yet. To use them without the component, see
 
 ## THIDInputMonitor
 
-Reports every key press and mouse click on the system, for example to record a
-task and play it back.
+For recording a task and playing it back with `THIDKeyboard` and `THIDMouse`. It
+reports key presses and mouse clicks while the user works, in your program and in
+others.
 
 | | |
 |---|---|
@@ -179,7 +179,8 @@ task and play it back.
 | `WatchKeys`, `WatchClicks` | what to watch; set them before `Enabled` |
 | `WatchingKeys`, `WatchingClicks` | what is really running |
 
-**It sees everything typed, passwords included.** Tell the user when it is on.
+**Tell the user when it is recording.** It receives everything typed, passwords
+included, so turn it on only for the recording and off again after.
 
 macOS needs the user's permission under Input Monitoring. Wayland needs a udev
 rule and cannot report clicks, so set `WatchClicks` to False there or `OnError`
@@ -237,7 +238,7 @@ what your program does, then call `Ask`:
 ```pascal
 HIDPermission1.Needs := [hnInput, hnWatching];
 if not HIDPermission1.Ask then
-  ShowMessage('Typing and watching keys are not allowed yet.');
+  ShowMessage('Typing and recording are not allowed yet.');
 ```
 
 | `Needs` | For |
@@ -302,7 +303,8 @@ on one form:
   anywhere.
 - **Idle, power, clipboard** shows the three monitors.
 
-The box at the bottom shows every key and click on the system in the status bar.
+Tick the box at the bottom to see `THIDInputMonitor` at work: the last key and
+click appear in the status bar. It is off until you do.
 
 ## System notes
 

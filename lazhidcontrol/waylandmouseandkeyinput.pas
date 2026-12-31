@@ -117,6 +117,9 @@ const
   BTN_LEFT = $110;
   BTN_RIGHT = $111;
   BTN_MIDDLE = $112;
+  // the back and forward buttons
+  BTN_SIDE = $113;
+  BTN_EXTRA = $114;
   AbsMax = 32767;
 
   UI_SET_EVBIT = $40045564;
@@ -166,7 +169,7 @@ begin
 end;
 
 { The pointer is modelled on a virtual machine's tablet - absolute X and Y,
-  three buttons and a wheel - which compositors treat as a mouse that can
+  five buttons and a wheel - which compositors treat as a mouse that can
   be put anywhere on the desktop. }
 function UInputReady: boolean;
 var
@@ -197,6 +200,8 @@ begin
       fpIOCtl(PointerFD, UI_SET_KEYBIT, Pointer(BTN_LEFT));
       fpIOCtl(PointerFD, UI_SET_KEYBIT, Pointer(BTN_RIGHT));
       fpIOCtl(PointerFD, UI_SET_KEYBIT, Pointer(BTN_MIDDLE));
+      fpIOCtl(PointerFD, UI_SET_KEYBIT, Pointer(BTN_SIDE));
+      fpIOCtl(PointerFD, UI_SET_KEYBIT, Pointer(BTN_EXTRA));
       fpIOCtl(PointerFD, UI_SET_EVBIT, Pointer(EV_ABS));
       fpIOCtl(PointerFD, UI_SET_ABSBIT, Pointer(ABS_X));
       fpIOCtl(PointerFD, UI_SET_ABSBIT, Pointer(ABS_Y));
@@ -395,6 +400,8 @@ begin
   case Which of
     mbRight: Code := BTN_RIGHT;
     mbMiddle: Code := BTN_MIDDLE;
+    mbExtra1: Code := BTN_SIDE;
+    mbExtra2: Code := BTN_EXTRA;
     else
       Code := BTN_LEFT;
   end;
